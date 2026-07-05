@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#10140F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Medições</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#10140F;
+    --card:#181F17;
+    --card-2:#1E271C;
+    --line:#2A3527;
+    --gold:#C9A24B;
+    --sage:#7FAE8E;
+    --terracotta:#C97B63;
+    --text:#EDEAE2;
+    --text-dim:#8A9285;
+    --text-faint:#5B6356;
+    --danger:#C9695A;
+    --radius:16px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    min-height:100vh;
+    padding-bottom:84px;
+    overflow-x:hidden;
+  }
+  .display{font-family:'Barlow Condensed',sans-serif; font-weight:700;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+
+  header{
+    padding:22px 20px 14px;
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    border-bottom:1px solid var(--line);
+  }
+  header .brand{
+    font-family:'Barlow Condensed',sans-serif;
+    font-weight:700;
+    font-size:26px;
+    letter-spacing:0.02em;
+    color:var(--text);
+  }
+  header .brand span{color:var(--gold);}
+  header .date{
+    font-size:12px;
+    color:var(--text-dim);
+    font-family:'IBM Plex Mono',monospace;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+  }
+
+  main{padding:18px 16px 12px; max-width:520px; margin:0 auto;}
+  .view{display:none; animation:fade .25s ease;}
+  .view.active{display:block;}
+  @keyframes fade{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);}}
+
+  .card{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px;
+    margin-bottom:14px;
+  }
+  .card-title{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.09em;
+    color:var(--text-dim);
+    margin:0 0 14px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .card-title::before{
+    content:'';
+    width:5px; height:5px;
+    background:var(--gold);
+    border-radius:50%;
+    display:inline-block;
+  }
+
+  /* ---- Ruler progress ---- */
+  .ruler-row{margin-bottom:22px;}
+  .ruler-row:last-child{margin-bottom:0;}
+  .ruler-head{
+    display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;
+  }
+  .ruler-label{font-size:13px; color:var(--text-dim);}
+  .ruler-value{font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:30px; line-height:1;}
+  .ruler-value small{font-size:14px; font-weight:500; color:var(--text-dim); margin-left:2px;}
+  .ruler-track{
+    position:relative;
+    height:10px;
+    background:var(--card-2);
+    border-radius:6px;
+    border:1px solid var(--line);
+    overflow:visible;
+  }
+  .ruler-ticks{
+    position:absolute; top:-6px; left:0; right:0; height:22px;
+    display:flex; justify-content:space-between; pointer-events:none;
+  }
+  .ruler-ticks div{width:1px; background:var(--line); height:6px; margin-top:16px;}
+  .ruler-fill{
+    position:absolute; top:0; left:0; height:100%;
+    border-radius:6px;
+    transition:width .5s ease;
+  }
+  .ruler-goal-marker{
+    position:absolute; top:-8px; width:2px; height:26px;
+    background:var(--gold);
+  }
+  .ruler-goal-marker::after{
+    content:'objetivo';
+    position:absolute; top:-16px; left:50%; transform:translateX(-50%);
+    font-size:9px; color:var(--gold); white-space:nowrap; text-transform:uppercase; letter-spacing:.04em;
+  }
+  .ruler-foot{
+    display:flex; justify-content:space-between; margin-top:6px;
+    font-size:10px; color:var(--text-faint); font-family:'IBM Plex Mono',monospace;
+  }
+
+  /* ---- IMC badge ---- */
+  .imc-strip{display:flex; align-items:center; gap:16px;}
+  .imc-dial{
+    width:74px; height:74px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    border:3px solid var(--sage);
+    font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:22px;
+  }
+  .imc-text .imc-status{font-size:15px; font-weight:600; margin-bottom:3px;}
+  .imc-text .imc-sub{font-size:12px; color:var(--text-dim); line-height:1.4;}
+
+  /* ---- Form ---- */
+  label{
+    display:block; font-size:11px; text-transform:uppercase; letter-spacing:.07em;
+    color:var(--text-dim); margin:14px 0 6px;
+  }
+  label:first-of-type{margin-top:0;}
+  input[type=date], input[type=number], input[type=url]{
+    width:100%;
+    background:var(--card-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    font-family:'IBM Plex Mono',monospace;
+    font-size:18px;
+    padding:13px 14px;
+    border-radius:10px;
+    outline:none;
+  }
+  input:focus{border-color:var(--gold);}
+  .input-group{position:relative;}
+  .input-unit{
+    position:absolute; right:14px; bottom:13px;
+    font-size:13px; color:var(--text-faint); font-family:'IBM Plex Mono',monospace;
+    pointer-events:none;
+  }
+  button.primary{
+    width:100%;
+    margin-top:20px;
+    background:var(--gold);
+    color:#1A1508;
+    border:none;
+    padding:15px;
+    border-radius:10px;
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:.02em;
+    cursor:pointer;
+  }
+  button.primary:active{opacity:.85;}
+  button.primary:disabled{opacity:.4;}
+  .backup-row{display:flex; gap:10px;}
+  button.secondary{
+    flex:1;
+    background:var(--card-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:12px;
+    border-radius:10px;
+    font-weight:600;
+    font-size:13px;
+    font-family:'Inter',sans-serif;
+    cursor:pointer;
+  }
+  button.secondary:active{border-color:var(--gold);}
+  .save-msg{
+    text-align:center; font-size:12px; color:var(--sage);
+    margin-top:10px; height:14px;
+  }
+
+  /* ---- Recent list ---- */
+  .entry-row{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:11px 0; border-bottom:1px solid var(--line);
+  }
+  .entry-row:last-child{border-bottom:none;}
+  .entry-date{font-size:12px; color:var(--text-dim); font-family:'IBM Plex Mono',monospace;}
+  .entry-vals{display:flex; gap:16px; font-family:'IBM Plex Mono',monospace; font-size:14px;}
+  .entry-vals .v-peso{color:var(--sage);}
+  .entry-vals .v-perim{color:var(--terracotta);}
+  .entry-del{
+    background:none; border:none; color:var(--text-faint); font-size:16px; padding:0 0 0 12px; cursor:pointer;
+  }
+  .empty{text-align:center; color:var(--text-faint); font-size:13px; padding:20px 0;}
+
+  /* ---- charts ---- */
+  .chart-wrap{position:relative; height:200px;}
+  .chart-legend{display:flex; gap:16px; margin-top:10px; font-size:11px; color:var(--text-dim);}
+  .chart-legend span{display:inline-flex; align-items:center; gap:5px;}
+  .dot{width:8px; height:8px; border-radius:50%; display:inline-block;}
+
+  /* ---- nav ---- */
+  nav{
+    position:fixed; bottom:0; left:0; right:0;
+    background:rgba(16,20,15,.94);
+    backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);
+    display:flex;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    max-width:520px; margin:0 auto; left:50%; transform:translateX(-50%);
+    width:100%;
+  }
+  nav button{
+    flex:1; background:none; border:none; color:var(--text-faint);
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    padding:6px 0; font-family:'Inter',sans-serif; font-size:11px; cursor:pointer;
+  }
+  nav button.active{color:var(--gold);}
+  nav button svg{width:20px; height:20px;}
+
+  .loading{
+    display:flex; align-items:center; justify-content:center; height:60vh;
+    color:var(--text-dim); font-size:13px; font-family:'IBM Plex Mono',monospace;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">medi<span>ções</span></div>
+  <div class="date" id="headerDate"></div>
+</header>
+
+<main id="app">
+  <div class="loading" id="loadingMsg">a carregar registos…</div>
+</main>
+
+<nav id="nav" style="display:none;">
+  <button data-view="registar" class="active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+    Registar
+  </button>
+  <button data-view="progresso">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+    Progresso
+  </button>
+  <button data-view="historico">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18M7 15l4-5 3 3 5-7"/></svg>
+    Histórico
+  </button>
+</nav>
+
+<script>
+const ALTURA = 1.82;
+const SEED = [
+  {"id":"7c0990f96","data":"2025-10-04","perimetro":99,"peso":80.5,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f97","data":"2025-10-04","perimetro":100,"peso":81,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f98","data":"2025-10-05","perimetro":98,"peso":79.8,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f99","data":"2025-10-06","perimetro":97,"peso":80.2,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f01","data":"2025-10-07","perimetro":97,"peso":80.3,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f02","data":"2025-10-08","perimetro":98,"peso":80.7,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f03","data":"2025-10-11","perimetro":98,"peso":79.8,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f04","data":"2025-10-17","perimetro":98,"peso":80.6,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f05","data":"2025-10-22","perimetro":97,"peso":80,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f06","data":"2025-10-31","perimetro":97,"peso":80.5,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f07","data":"2025-11-03","perimetro":98,"peso":79.7,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f08","data":"2025-12-09","perimetro":98,"peso":78,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f09","data":"2026-01-06","perimetro":99,"peso":79.3,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f10","data":"2026-05-19","perimetro":93.5,"peso":77.6,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f11","data":"2026-05-20","perimetro":94.5,"peso":77.4,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f12","data":"2026-05-26","perimetro":92.5,"peso":77.4,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f13","data":"2026-06-05","perimetro":92,"peso":76.6,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f14","data":"2026-06-23","perimetro":93,"peso":75.5,"objPeso":75,"objPerim":90},
+  {"id":"7c0990f15","data":"2026-06-30","perimetro":91.5,"peso":76,"objPeso":75,"objPerim":90}
+];
+
+let entries = [];
+let currentView = 'registar';
+let weightChart, perimChart, imcChart;
+
+const $ = sel => document.querySelector(sel);
+const fmt1 = n => Math.round(n*10)/10;
+const todayISO = () => new Date().toISOString().slice(0,10);
+const dispDate = iso => {
+  const d = new Date(iso+'T00:00:00');
+  return d.toLocaleDateString('pt-PT', {day:'2-digit', month:'short'});
+};
+
+function imc(peso){ return peso/(ALTURA*ALTURA); }
+function imcClass(v){
+  if(v < 18.5) return {label:'Baixo peso', color:'#7FAE8E'};
+  if(v <= 24.9) return {label:'Normal', color:'#7FAE8E'};
+  if(v <= 29.9) return {label:'Pré-obesidade', color:'#C9A24B'};
+  return {label:'Obesidade', color:'#C9695A'};
+}
+
+const STORAGE_KEY = 'medicoes:entries';
+const SHEETS_URL_KEY = 'medicoes:sheetsUrl';
+let syncState = 'local'; // 'ok' | 'offline' | 'local'
+
+function sheetsUrl(){ return localStorage.getItem(SHEETS_URL_KEY) || ''; }
+
+function loadLocal(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) return JSON.parse(raw);
+  }catch(e){}
+  return null;
+}
+
+async function loadEntries(){
+  let loaded = null;
+  const url = sheetsUrl();
+  if(url){
+    try{
+      const res = await fetch(url);
+      const data = await res.json();
+      if(Array.isArray(data)){
+        const local = loadLocal();
+        if(data.length === 0 && local && local.length){
+          // folha ainda vazia: usa os dados locais e envia-os para a folha
+          loaded = local;
+          syncState = 'ok';
+          fetch(url, {method:'POST', body: JSON.stringify(local)}).catch(()=>{ syncState = 'offline'; });
+        }else{
+          loaded = data;
+          syncState = 'ok';
+        }
+      }
+    }catch(e){
+      console.error('Sem ligação ao Google Sheets', e);
+      syncState = 'offline';
+    }
+  }
+  if(!loaded) loaded = loadLocal();
+  if(!loaded) loaded = SEED.slice();
+  entries = loaded;
+  entries.sort((a,b)=> a.data.localeCompare(b.data));
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); }catch(e){}
+}
+
+async function saveEntries(){
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  }catch(e){
+    console.error('Erro ao guardar localmente', e);
+  }
+  const url = sheetsUrl();
+  if(url){
+    try{
+      await fetch(url, {method:'POST', body: JSON.stringify(entries)});
+      syncState = 'ok';
+    }catch(e){
+      console.error('Erro ao sincronizar com o Google Sheets', e);
+      syncState = 'offline';
+    }
+  }
+}
+
+function syncLabel(){
+  if(!sheetsUrl()) return '';
+  return syncState === 'ok' ? ' · sincronizado' : ' · offline, só neste dispositivo';
+}
+
+function latest(){
+  return entries.length ? entries[entries.length-1] : null;
+}
+function goals(){
+  const l = latest();
+  return { objPeso: l ? l.objPeso : 75, objPerim: l ? l.objPerim : 90 };
+}
+
+function render(){
+  $('#headerDate').textContent = new Date().toLocaleDateString('pt-PT', {weekday:'short', day:'2-digit', month:'short'});
+  const main = $('#app');
+  main.innerHTML = `
+    <div class="view ${currentView==='registar'?'active':''}" id="view-registar"></div>
+    <div class="view ${currentView==='progresso'?'active':''}" id="view-progresso"></div>
+    <div class="view ${currentView==='historico'?'active':''}" id="view-historico"></div>
+  `;
+  renderRegistar();
+  renderProgresso();
+  renderHistorico();
+  document.querySelectorAll('nav button').forEach(b=>{
+    b.classList.toggle('active', b.dataset.view === currentView);
+  });
+}
+
+function renderRegistar(){
+  const g = goals();
+  const el = $('#view-registar');
+  el.innerHTML = `
+    <div class="card">
+      <p class="card-title">Novo registo</p>
+      <label for="fData">Data</label>
+      <input type="date" id="fData" value="${todayISO()}" max="${todayISO()}">
+      <label for="fPeso">Peso</label>
+      <div class="input-group">
+        <input type="number" id="fPeso" inputmode="decimal" step="0.1" placeholder="0.0">
+        <span class="input-unit">kg</span>
+      </div>
+      <label for="fPerim">Perímetro abdominal</label>
+      <div class="input-group">
+        <input type="number" id="fPerim" inputmode="decimal" step="0.5" placeholder="0.0">
+        <span class="input-unit">cm</span>
+      </div>
+      <button class="primary" id="btnSave">Guardar registo</button>
+      <div class="save-msg" id="saveMsg"></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Últimos registos</p>
+      <div id="recentList"></div>
+    </div>
+  `;
+  const recent = entries.slice(-5).reverse();
+  const list = $('#recentList');
+  list.innerHTML = recent.length ? recent.map(e => `
+    <div class="entry-row">
+      <span class="entry-date">${dispDate(e.data)}</span>
+      <span class="entry-vals">
+        <span class="v-peso">${fmt1(e.peso)} kg</span>
+        <span class="v-perim">${fmt1(e.perimetro)} cm</span>
+      </span>
+    </div>
+  `).join('') : `<div class="empty">Ainda sem registos</div>`;
+
+  $('#btnSave').addEventListener('click', async ()=>{
+    const data = $('#fData').value;
+    const peso = parseFloat($('#fPeso').value);
+    const perimetro = parseFloat($('#fPerim').value);
+    if(!data || isNaN(peso) || isNaN(perimetro)){
+      $('#saveMsg').style.color = 'var(--danger)';
+      $('#saveMsg').textContent = 'Preenche todos os campos';
+      return;
+    }
+    const btn = $('#btnSave');
+    btn.disabled = true;
+    entries.push({
+      id: 'e' + Date.now(),
+      data, peso, perimetro,
+      objPeso: g.objPeso, objPerim: g.objPerim
+    });
+    entries.sort((a,b)=> a.data.localeCompare(b.data));
+    await saveEntries();
+    btn.disabled = false;
+    $('#saveMsg').style.color = 'var(--sage)';
+    $('#saveMsg').textContent = 'Registo guardado ✓' + syncLabel();
+    render();
+  });
+}
+
+function renderProgresso(){
+  const el = $('#view-progresso');
+  const l = latest();
+  if(!l){
+    el.innerHTML = `<div class="card"><div class="empty">Regista a primeira medição para veres o teu progresso</div></div>`;
+    return;
+  }
+  const g = goals();
+  const firstEntry = entries[0];
+
+  const pesoStart = firstEntry.peso;
+  const pesoNow = l.peso;
+  const pesoGoal = g.objPeso;
+  const pesoRange = Math.max(Math.abs(pesoStart - pesoGoal), 0.1);
+  const pesoPct = Math.min(100, Math.max(0, ((pesoStart - pesoNow) / (pesoStart - pesoGoal)) * 100));
+  const pesoGoalPct = 100;
+
+  const perimStart = firstEntry.perimetro;
+  const perimNow = l.perimetro;
+  const perimGoal = g.objPerim;
+  const perimPct = Math.min(100, Math.max(0, ((perimStart - perimNow) / (perimStart - perimGoal)) * 100));
+
+  const currentIMC = imc(pesoNow);
+  const cls = imcClass(currentIMC);
+
+  el.innerHTML = `
+    <div class="card">
+      <p class="card-title">Régua de progresso</p>
+      <div class="ruler-row">
+        <div class="ruler-head">
+          <span class="ruler-label">Peso</span>
+          <span class="ruler-value">${fmt1(pesoNow)}<small>kg</small></span>
+        </div>
+        <div class="ruler-track">
+          <div class="ruler-fill" style="width:${pesoPct}%; background:var(--sage);"></div>
+        </div>
+        <div class="ruler-foot"><span>${fmt1(pesoStart)} kg início</span><span>${fmt1(pesoGoal)} kg objetivo</span></div>
+      </div>
+      <div class="ruler-row">
+        <div class="ruler-head">
+          <span class="ruler-label">Perímetro abdominal</span>
+          <span class="ruler-value">${fmt1(perimNow)}<small>cm</small></span>
+        </div>
+        <div class="ruler-track">
+          <div class="ruler-fill" style="width:${perimPct}%; background:var(--terracotta);"></div>
+        </div>
+        <div class="ruler-foot"><span>${fmt1(perimStart)} cm início</span><span>${fmt1(perimGoal)} cm objetivo</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <p class="card-title">IMC atual</p>
+      <div class="imc-strip">
+        <div class="imc-dial" style="border-color:${cls.color}; color:${cls.color};">${fmt1(currentIMC)}</div>
+        <div class="imc-text">
+          <div class="imc-status" style="color:${cls.color};">${cls.label}</div>
+          <div class="imc-sub">Calculado a partir do peso de ${fmt1(pesoNow)} kg e altura de ${ALTURA} m. Referência OMS: 18,5–24,9 é o intervalo normal.</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function buildChart(ctx, labels, data, color, unit, goalValue){
+  const datasets = [{
+    label: unit,
+    data,
+    borderColor: color,
+    backgroundColor: color + '22',
+    tension: 0.35,
+    fill: true,
+    pointRadius: 2.5,
+    pointBackgroundColor: color,
+    borderWidth: 2,
+  }];
+  if(goalValue !== undefined){
+    datasets.push({
+      label: 'objetivo',
+      data: labels.map(()=>goalValue),
+      borderColor: '#C9A24B',
+      borderDash: [4,4],
+      pointRadius: 0,
+      borderWidth: 1.5,
+      fill: false,
+    });
+  }
+  return new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#5B6356', font: {size:10, family:'IBM Plex Mono'} }, grid: { color: '#2A3527' } },
+        y: { ticks: { color: '#5B6356', font: {size:10, family:'IBM Plex Mono'} }, grid: { color: '#2A3527' } }
+      }
+    }
+  });
+}
+
+function renderHistorico(){
+  const el = $('#view-historico');
+  if(!entries.length){
+    el.innerHTML = `<div class="card"><div class="empty">Ainda sem dados para mostrar gráficos</div></div>`;
+    return;
+  }
+  const labels = entries.map(e => dispDate(e.data));
+  const g = goals();
+
+  el.innerHTML = `
+    <div class="card">
+      <p class="card-title">Peso ao longo do tempo</p>
+      <div class="chart-wrap"><canvas id="chartPeso"></canvas></div>
+      <div class="chart-legend"><span><span class="dot" style="background:#7FAE8E"></span>peso (kg)</span><span><span class="dot" style="background:#C9A24B"></span>objetivo</span></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Perímetro abdominal ao longo do tempo</p>
+      <div class="chart-wrap"><canvas id="chartPerim"></canvas></div>
+      <div class="chart-legend"><span><span class="dot" style="background:#C97B63"></span>perímetro (cm)</span><span><span class="dot" style="background:#C9A24B"></span>objetivo</span></div>
+    </div>
+    <div class="card">
+      <p class="card-title">IMC ao longo do tempo</p>
+      <div class="chart-wrap"><canvas id="chartIMC"></canvas></div>
+      <div class="chart-legend"><span><span class="dot" style="background:#8FA6C9"></span>IMC</span></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Todos os registos</p>
+      <div id="fullList"></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Google Sheets</p>
+      <label for="fSheetsUrl">URL da aplicação web (Apps Script)</label>
+      <input type="url" id="fSheetsUrl" placeholder="https://script.google.com/macros/s/…/exec" value="${sheetsUrl()}">
+      <div class="backup-row" style="margin-top:12px;">
+        <button class="secondary" id="btnSheetsSave">Guardar ligação</button>
+        <button class="secondary" id="btnSheetsSync">Sincronizar agora</button>
+      </div>
+      <div class="save-msg" id="sheetsMsg"></div>
+    </div>
+    <div class="card">
+      <p class="card-title">Cópia de segurança</p>
+      <div class="backup-row">
+        <button class="secondary" id="btnExport">Exportar dados</button>
+        <button class="secondary" id="btnImport">Importar dados</button>
+        <input type="file" id="fileImport" accept=".json,application/json" style="display:none;">
+      </div>
+      <div class="save-msg" id="backupMsg"></div>
+    </div>
+  `;
+
+  if(weightChart) weightChart.destroy();
+  if(perimChart) perimChart.destroy();
+  if(imcChart) imcChart.destroy();
+  weightChart = buildChart($('#chartPeso').getContext('2d'), labels, entries.map(e=>e.peso), '#7FAE8E', 'kg', g.objPeso);
+  perimChart = buildChart($('#chartPerim').getContext('2d'), labels, entries.map(e=>e.perimetro), '#C97B63', 'cm', g.objPerim);
+  imcChart = buildChart($('#chartIMC').getContext('2d'), labels, entries.map(e=>fmt1(imc(e.peso))), '#8FA6C9', 'IMC');
+
+  const list = $('#fullList');
+  list.innerHTML = entries.slice().reverse().map(e => `
+    <div class="entry-row">
+      <span class="entry-date">${dispDate(e.data)}</span>
+      <span class="entry-vals">
+        <span class="v-peso">${fmt1(e.peso)} kg</span>
+        <span class="v-perim">${fmt1(e.perimetro)} cm</span>
+      </span>
+      <button class="entry-del" data-id="${e.id}">✕</button>
+    </div>
+  `).join('');
+  list.querySelectorAll('.entry-del').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      entries = entries.filter(e => e.id !== btn.dataset.id);
+      await saveEntries();
+      render();
+    });
+  });
+
+  $('#btnSheetsSave').addEventListener('click', ()=>{
+    const url = $('#fSheetsUrl').value.trim();
+    const msg = $('#sheetsMsg');
+    if(url && !/^https:\/\/script\.google\.com\/macros\//.test(url)){
+      msg.style.color = 'var(--danger)';
+      msg.textContent = 'O URL deve começar por https://script.google.com/macros/';
+      return;
+    }
+    if(url) localStorage.setItem(SHEETS_URL_KEY, url);
+    else localStorage.removeItem(SHEETS_URL_KEY);
+    msg.style.color = 'var(--sage)';
+    msg.textContent = url ? 'Ligação guardada ✓' : 'Ligação removida — modo local';
+  });
+
+  $('#btnSheetsSync').addEventListener('click', async ()=>{
+    const msg = $('#sheetsMsg');
+    if(!sheetsUrl()){
+      msg.style.color = 'var(--danger)';
+      msg.textContent = 'Guarda primeiro o URL da ligação';
+      return;
+    }
+    msg.style.color = 'var(--text-dim)';
+    msg.textContent = 'A sincronizar…';
+    await loadEntries();
+    await saveEntries();
+    if(syncState === 'ok'){
+      render();
+      currentView = 'historico';
+      document.querySelectorAll('nav button').forEach(b=> b.classList.toggle('active', b.dataset.view === 'historico'));
+      $('#sheetsMsg').style.color = 'var(--sage)';
+      $('#sheetsMsg').textContent = 'Sincronizado ✓ (' + entries.length + ' registos)';
+    }else{
+      msg.style.color = 'var(--danger)';
+      msg.textContent = 'Não foi possível ligar — verifica o URL e a internet';
+    }
+  });
+
+  $('#btnExport').addEventListener('click', ()=>{
+    const blob = new Blob([JSON.stringify(entries, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'medicoes-backup-' + todayISO() + '.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    $('#backupMsg').style.color = 'var(--sage)';
+    $('#backupMsg').textContent = 'Ficheiro exportado ✓';
+  });
+
+  $('#btnImport').addEventListener('click', ()=> $('#fileImport').click());
+  $('#fileImport').addEventListener('change', async (ev)=>{
+    const file = ev.target.files[0];
+    if(!file) return;
+    try{
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if(!Array.isArray(data) || !data.every(e => e.data && typeof e.peso === 'number' && typeof e.perimetro === 'number')){
+        throw new Error('formato inválido');
+      }
+      entries = data;
+      entries.sort((a,b)=> a.data.localeCompare(b.data));
+      await saveEntries();
+      render();
+    }catch(e){
+      $('#backupMsg').style.color = 'var(--danger)';
+      $('#backupMsg').textContent = 'Ficheiro inválido — usa um backup exportado pela app';
+    }
+  });
+}
+
+document.getElementById('nav').addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-view]');
+  if(!btn) return;
+  currentView = btn.dataset.view;
+  render();
+});
+
+(async function init(){
+  await loadEntries();
+  $('#nav').style.display = 'flex';
+  render();
+})();
+</script>
+</body>
+</html>
